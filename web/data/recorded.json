@@ -1,0 +1,152 @@
+{
+  "results": {
+    "run_at": "2026-12-25",
+    "machine": "Windows 11, Python 3.12.6",
+    "traffic": "simulated",
+    "requests": 4098,
+    "accepted": 3898,
+    "forged_sent": 200,
+    "forged_rejected": 200,
+    "worker_kills": 5,
+    "conversations": 1000,
+    "wrong_final_status": 0,
+    "wrong_final_status_id_only": 431,
+    "inbound_expected": 1000,
+    "inbound_stored": 1000,
+    "median_ms": 75.4,
+    "p99_ms": 914.5,
+    "over_1s_percent": 0.66,
+    "requests_per_second": 124
+  },
+  "scenarios": {
+    "in-order": {
+      "scenario": "in-order",
+      "message_id": "wamid.DEMO-19688dd7c1a5",
+      "steps": [
+        {
+          "kind": "sent",
+          "happened": 0,
+          "http": 200,
+          "outcome": "applied"
+        },
+        {
+          "kind": "delivered",
+          "happened": 2,
+          "http": 200,
+          "outcome": "applied"
+        },
+        {
+          "kind": "read",
+          "happened": 9,
+          "http": 200,
+          "outcome": "applied"
+        }
+      ],
+      "result": "read",
+      "id_only": "sent",
+      "expected": "read"
+    },
+    "wrong-order": {
+      "scenario": "wrong-order",
+      "message_id": "wamid.DEMO-6fd06bcfe79f",
+      "steps": [
+        {
+          "kind": "delivered",
+          "happened": 2,
+          "http": 200,
+          "outcome": "applied"
+        },
+        {
+          "kind": "read",
+          "happened": 9,
+          "http": 200,
+          "outcome": "applied"
+        },
+        {
+          "kind": "sent",
+          "happened": 0,
+          "http": 200,
+          "outcome": "kept"
+        }
+      ],
+      "result": "read",
+      "id_only": "delivered",
+      "expected": "read"
+    },
+    "duplicate": {
+      "scenario": "duplicate",
+      "message_id": "wamid.DEMO-f3b3ce8d07e7",
+      "steps": [
+        {
+          "kind": "message",
+          "happened": 0,
+          "http": 200,
+          "outcome": "applied"
+        },
+        {
+          "kind": "message",
+          "happened": 0,
+          "http": 200,
+          "outcome": "kept"
+        },
+        {
+          "kind": "message",
+          "happened": 0,
+          "http": 200,
+          "outcome": "kept"
+        }
+      ],
+      "result": "1 message",
+      "id_only": "1 message",
+      "expected": "1 message"
+    },
+    "forged": {
+      "scenario": "forged",
+      "message_id": "wamid.DEMO-5943d2ec74fb",
+      "steps": [
+        {
+          "kind": "message",
+          "happened": 0,
+          "http": 401,
+          "outcome": "rejected"
+        },
+        {
+          "kind": "message",
+          "happened": 0,
+          "http": 403,
+          "outcome": "rejected"
+        }
+      ],
+      "result": "nothing",
+      "id_only": "nothing",
+      "expected": "nothing"
+    },
+    "crash": {
+      "scenario": "crash",
+      "message_id": "wamid.DEMO-ef506351b974",
+      "steps": [
+        {
+          "kind": "sent",
+          "happened": 0,
+          "http": 200,
+          "outcome": "applied"
+        },
+        {
+          "kind": "delivered",
+          "happened": 2,
+          "http": 200,
+          "outcome": "rolled_back"
+        },
+        {
+          "kind": "delivered",
+          "happened": 2,
+          "http": 200,
+          "outcome": "applied"
+        }
+      ],
+      "result": "delivered",
+      "id_only": "sent",
+      "expected": "delivered"
+    }
+  }
+}

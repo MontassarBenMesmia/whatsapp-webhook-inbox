@@ -1,0 +1,52 @@
+# Local demo: docker compose up --build, then open http://localhost:8000
+x-inbox: &inbox
+  build: .
+  image: webhook-inbox
+  environment:
+    DATABASE_URL: postgresql://inbox:local-only@db/inbox
+    PLATFORM_SECRET: ${PLATFORM_SECRET:-local-demo-secret-only}
+    DEMO_MODE: ${DEMO_MODE:-1}
+    RETENTION_DAYS: ${RETENTION_DAYS:-30}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: inbox
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "inbox"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    <<: *inbox
+    command: ["python", "-m", "inbox", "migrate"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *inbox
+    ports: ["127.0.0.1:${PORT:-8000}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 5s
+      retries: 12
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *inbox
+    command: ["python", "-m", "inbox", "worker"]
+    restart: unless-stopped
+    deploy: { replicas: 2 }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  data:

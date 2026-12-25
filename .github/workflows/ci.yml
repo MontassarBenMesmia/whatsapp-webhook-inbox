@@ -1,0 +1,88 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    services:
+      postgres: &postgres
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: inbox, POSTGRES_PASSWORD: inbox-local, POSTGRES_DB: inbox }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://inbox:inbox-local@127.0.0.1:5432/inbox
+      DATABASE_URL: postgresql://inbox:inbox-local@127.0.0.1:5432/inbox
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt && pip install --group dev
+      - run: ruff check . && ruff format --check .
+      - run: mypy inbox
+      - run: pytest
+      - name: Prove it under load, repeats, forgery and killed workers
+        run: python -m proof.run_proof
+      - run: pip-audit -r requirements.txt
+
+  web:
+    runs-on: ubuntu-latest
+    services:
+      postgres: *postgres
+    env:
+      DATABASE_URL: postgresql://inbox:inbox-local@127.0.0.1:5432/inbox
+    defaults:
+      run: { working-directory: web }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: pip install -r ../requirements.txt
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker compose up --build --detach --wait db api worker
+      - name: The containers answer and run a scenario
+        run: |
+          curl --fail --silent http://127.0.0.1:8000/ | grep -q "WhatsApp"
+          curl --fail --silent -X POST http://127.0.0.1:8000/api/scenarios/crash | grep -q '"result":"delivered"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/webhook)" = 401
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: [service, web, container]
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22" }
+      - run: npm ci && npm run build
+        working-directory: web
+        env: { BASE_PATH: "/${{ github.event.repository.name }}", NEXT_PUBLIC_STATIC: "1" }
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with: { path: web/out }
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
